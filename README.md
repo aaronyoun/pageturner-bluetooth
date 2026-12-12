@@ -13,7 +13,8 @@
 
 > ✅ **真机状态（realme GT Neo5 + 掌阅 Smart X，2026-12-12 验证通过）**：
 > - v1.0：息屏静音会话投键 → 自动重连 → `sendReport ok=true device=Smart X`。
-> - v2.0：整屏点按/滑动 → HID 翻页，横屏竖屏四种操作全部 `sendReport ok=true device=Smart X`；APK 仅 84KB。
+> - v2.0：整屏点按/滑动 → HID 翻页，横屏竖屏四种操作全部 `sendReport ok=true device=Smart X`。
+> - v2.1：修复时长记忆（SharedPreferences）、闲置计时（每次翻页重置）、保亮加固（FLAG_KEEP_SCREEN_ON + WakeLock），三项均已真机验证；APK 86KB。
 
 ## 两种模式
 
@@ -32,7 +33,8 @@
 - Android 8+ 只把媒体键投给"当前正在播放音频的 MediaSession"。因此 App 在**熄屏时**持有一个静音音轨并置为 PLAYING（此时屏幕黑、看不到任何卡片），系统才会把切歌键投给我们；**亮屏立即释放并恢复空闲**，媒体中心始终干净。详见 `docs/DEPLOY.md`。
 - 收到媒体键后只发一个经典蓝牙 HID 报告（微安级功耗）；相比在遥控助手 App 里亮屏点按，省掉了 AMOLED 亮屏的主要耗电。
 - 掌阅空闲约 2 分钟会断开 HID 链路省电；本 App 发送前若发现断开会**自动重连**（已实测）。
-- 触控模式用 `SCREEN_BRIGHT_WAKE_LOCK` 定时保亮，退出即释放，无泄漏；纯黑背景 + 暗灰箭头 + 无涟漪高亮，最小化管理 OLED 发光像素。
+- 触控模式用 `FLAG_KEEP_SCREEN_ON` + `SCREEN_BRIGHT_WAKE_LOCK` 双保险保亮（兼容 ColorOS 等省电策略）；**延迟锁屏按"闲置"计时**——每次翻页都会重置倒计时，最后一次操作后过 X 分钟才允许锁屏，退出即释放无泄漏；时长选择会记忆，重开 App 自动恢复。
+- 纯黑背景 + 暗灰箭头 + 无涟漪高亮，最小化管理 OLED 发光像素。
 
 ## 能做什么 / 不能做什么
 
@@ -77,7 +79,7 @@ gt-runner-page-turner/
 
 ## 快速开始
 
-1. 构建：本机用 `bash tools/build-apk-manual.sh`（APK 约 84KB）；其他机器可用 Android Studio 打开 `phone-app/`。AGP 在本机因沙箱屏蔽 `utime` 不可用，详见 DEPLOY.md。
+1. 构建：本机用 `bash tools/build-apk-manual.sh`（APK 约 86KB，versionName 由 build.gradle 注入，当前 2.1/code 3）；其他机器可用 Android Studio 打开 `phone-app/`。AGP 在本机因沙箱屏蔽 `utime` 不可用，详见 DEPLOY.md。
 2. 安装到 GT Neo5，允许蓝牙和通知权限。
 3. **先停用陶海理遥控助手**（设置→应用→停用），释放经典 HID 通道；要恢复时再启用即可。
 4. **改成你自己的掌阅 MAC 地址**：打开 `ClassicHidPageTurner.java`，把 `READER_ADDRESS` 常量改成你掌阅的蓝牙 MAC 地址（在手机"已配对蓝牙设备"里可查；作者环境为 `B8:C3:BF:A2:D1:3A`，公开发布仅为示例）。
@@ -94,7 +96,7 @@ gt-runner-page-turner/
 - 手机：Android minSdk 26 / targetSdk 34，纯 Java，**零第三方依赖**（无 androidx / kotlin，全部原生 API）。
 - 媒体键：熄屏静音会话（MediaSession + 静音音轨）使系统投键，亮屏恢复空闲；旧的无会话版本备份在 `tools/MediaKeyPreempt.nosession-backup.java.txt`，最初的假播放版本在 `tools/MediaKeyPreempt.session-backup.java.txt`。
 - HID：经典蓝牙 HID（BR/EDR `BluetoothHidDevice`），描述符复刻陶海理（Report ID 2 键盘 / 3 消费电子），PageUp/PageDown (0x4B/0x4E)，空闲自动重连。
-- 触控：全屏 `OnTouchListener` 统一处理点按/滑动；`ArrowView` 自绘箭头按半屏自适应；`SCREEN_BRIGHT_WAKE_LOCK` 定时保亮。
+- 触控：全屏 `OnTouchListener` 统一处理点按/滑动；`ArrowView` 自绘箭头按半屏自适应；`FLAG_KEEP_SCREEN_ON` + `SCREEN_BRIGHT_WAKE_LOCK` 双保险，闲置倒计时每次触摸重置；时长用 `SharedPreferences` 记忆。
 - 注意：Android 同一时刻只允许一个 App 注册经典 HID，故需停用陶海理遥控助手。
 - 本机构建：`tools/build-apk-manual.sh`（aapt2 → javac → d8 → zipalign → apksigner，绕开 AGP，版本号从 build.gradle 注入）。
 

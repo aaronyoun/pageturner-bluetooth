@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -13,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
@@ -23,6 +25,8 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
     private static final String TAG = "PageTurnerMain";
     private static final int REQ_PERMISSIONS = 42;
+    private static final String PREF_NAME = "pageturner_prefs";
+    private static final String PREF_TIMEOUT_POS = "timeout_pos";
 
     private TextView statusText;
     private TextView keyText;
@@ -63,7 +67,24 @@ public class MainActivity extends Activity {
         gesturePanel = findViewById(R.id.gesturePanel);
         touchPanel = findViewById(R.id.touchPanel);
         timeoutSpinner = findViewById(R.id.timeoutSpinner);
-        timeoutSpinner.setSelection(1); // 默认 5 分钟
+        // Restore the last chosen timeout position persisted across restarts.
+        SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
+        int savedPos = prefs.getInt(PREF_TIMEOUT_POS, 1); // 默认 5 分钟
+        int[] minutesArr = getResources().getIntArray(R.array.timeout_minutes);
+        if (savedPos < 0 || savedPos >= minutesArr.length) {
+            savedPos = 1;
+        }
+        timeoutSpinner.setSelection(savedPos);
+        // Persist on every user selection (not on programmatic setSelection above,
+        // which happens before this listener is attached).
+        timeoutSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit()
+                        .putInt(PREF_TIMEOUT_POS, position).apply();
+                Log.i(TAG, "timeout position saved: " + position);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
 
         toggleButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { toggleBridge(); }

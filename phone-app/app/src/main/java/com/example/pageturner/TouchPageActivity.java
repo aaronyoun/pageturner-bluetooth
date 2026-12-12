@@ -47,6 +47,14 @@ public class TouchPageActivity extends Activity {
     private float swipeMinPx;
     private float downX;
 
+    /** Fired after the screen has been idle for the chosen timeout. */
+    private final Runnable idleTimeoutTask = new Runnable() {
+        @Override public void run() {
+            releaseWakeLock();
+            Log.i(TAG, "idle for " + timeoutMinutes + " min, screen lock released");
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -71,6 +79,7 @@ public class TouchPageActivity extends Activity {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         downX = event.getX();
+                        onUserActivity(); // reset idle countdown on every touch
                         return true;
                     case MotionEvent.ACTION_UP:
                         float dx = event.getX() - downX;
@@ -90,6 +99,7 @@ public class TouchPageActivity extends Activity {
         ((ArrowView) findViewById(R.id.rightArrow)).setLeft(false);
 
         acquireWakeLock();
+        resetIdleTimer(); // countdown starts from now; every touch restarts it
         Log.i(TAG, "touch page mode started, timeoutMinutes=" + timeoutMinutes);
     }
 
@@ -123,10 +133,14 @@ public class TouchPageActivity extends Activity {
     }
 
     /**
-     * Keep the screen on. For a fixed timeout we additionally schedule a release;
-     * the screen then falls back to the system timeout. KEEP_ON holds until exit.
+     * Hold the screen on while the Activity is foregrounded. FLAG_KEEP_SCREEN_ON is
+     * the system-managed, ROM-friendly mechanism; WakeLock alone can be killed by
+     * aggressive OEM power policies (e.g. ColorOS), so both are used together.
      */
     private void acquireWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            return; // already held, do not re-acquire
+        }
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm == null) {
             return;
@@ -134,22 +148,33 @@ public class TouchPageActivity extends Activity {
         wakeLock = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "PageTurner:TouchRead");
         wakeLock.setReferenceCounted(false);
         wakeLock.acquire();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
 
-        if (timeoutMinutes != KEEP_ON) {
-            long ms = timeoutMinutes * 60L * 1000L;
-            handler.postDelayed(new Runnable() {
-                @Override public void run() {
-                    releaseWakeLock();
-                    Log.i(TAG, "screen wake lock released after " + timeoutMinutes + " min");
-                }
-            }, ms);
-            Log.i(TAG, "screen will stay bright for " + timeoutMinutes + " min");
-        } else {
-            Log.i(TAG, "screen kept on indefinitely (until exit)");
+    /**
+     * (Re)start the idle countdown from NOW. Each user touch calls this, so the
+     * screen only turns off after the chosen time has passed with no interaction.
+     * KEEP_ON (0) means never schedule a release.
+     */
+    private void resetIdleTimer() {
+        handler.removeCallbacks(idleTimeoutTask);
+        if (timeoutMinutes == KEEP_ON) {
+            Log.i(TAG, "keep-on mode: no idle timeout");
+            return;
         }
+        long ms = timeoutMinutes * 60L * 1000L;
+        handler.postDelayed(idleTimeoutTask, ms);
+        Log.i(TAG, "idle countdown (re)started: " + timeoutMinutes + " min");
+    }
+
+    /** Called on every touch: re-acquire if idle had released, then restart countdown. */
+    private void onUserActivity() {
+        acquireWakeLock();
+        resetIdleTimer();
     }
 
     private void releaseWakeLock() {
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
         }
