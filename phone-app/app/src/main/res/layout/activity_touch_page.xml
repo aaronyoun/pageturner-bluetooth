@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2.0 full-screen touch page turner.
+     Only two large arrows on a pure black #000000 background, each filling one
+     screen half. The WHOLE screen is one touch surface: tap left/right half or
+     swipe left/right to turn pages. No buttons, no ripple. Exit via system Back. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/touchRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal">
+
+        <!-- Left half = previous page; arrow fills the whole half -->
+        <FrameLayout
+            android:id="@+id/leftHalf"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:contentDescription="上一页">
+
+            <com.example.pageturner.ArrowView
+                android:id="@+id/leftArrow"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </FrameLayout>
+
+        <!-- Right half = next page; arrow fills the whole half -->
+        <FrameLayout
+            android:id="@+id/rightHalf"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:contentDescription="下一页">
+
+            <com.example.pageturner.ArrowView
+                android:id="@+id/rightArrow"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </FrameLayout>
+    </LinearLayout>
+
+</FrameLayout>

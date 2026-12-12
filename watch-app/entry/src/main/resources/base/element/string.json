@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "app_name",
+      "value": "翻页遥控"
+    },
+    {
+      "name": "MainAbility_desc",
+      "value": "电子书翻页遥控器"
+    },
+    {
+      "name": "MainAbility_label",
+      "value": "翻页遥控"
+    }
+  ]
+}

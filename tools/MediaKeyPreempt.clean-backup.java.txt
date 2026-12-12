@@ -1,0 +1,144 @@
+package com.example.pageturner;
+
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioManager;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.util.Log;
+import android.view.KeyEvent;
+
+/**
+ * Captures the realme screen-off gesture media keys reliably.
+ *
+ * Why MediaSession is required (this was the "no response" root cause):
+ *   On Android 8+ / realme UI, KEYCODE_MEDIA_NEXT/PREVIOUS injected by the
+ *   screen-off gesture is dispatched to the *active MediaSession*. A bare
+ *   registerMediaButtonEventReceiver() broadcast receiver is ignored by these
+ *   ROMs, so the previous "no session" build never saw a single key.
+ *
+ * Why this does NOT show a "now playing" card:
+ *   - No MediaMetadata is ever set (title/artist/album all absent).
+ *   - PlaybackState is STATE_NONE, never STATE_PLAYING.
+ *   - No audio focus is requested.
+ *   The session exists only to receive KEYCODE_MEDIA_* events; the media center
+ *   has nothing to display, so the annoying permanent "正在播放" card is gone.
+ *
+ * A media button receiver (PendingIntent) is also attached for OEM firmware
+ * that routes to the receiver instead of the session callback. Both paths
+ * funnel into the same Listener; BridgeService de-duplicates within 350 ms.
+ */
+final class MediaKeyPreempt {
+    interface Listener {
+        /** direction: 1 = next, -1 = previous. */
+        void onPageKey(int direction, int keyCode);
+    }
+
+    private static final String TAG = "MediaKeyPreempt";
+
+    private final Context app;
+    private final AudioManager audioManager;
+    private final ComponentName receiverComponent;
+    private final Listener listener;
+
+    private MediaSession mediaSession;
+    private boolean active;
+
+    MediaKeyPreempt(Context context, Listener listener) {
+        this.listener = listener;
+        this.app = context.getApplicationContext();
+        this.audioManager = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        this.receiverComponent = new ComponentName(app, PageKeyReceiver.class);
+    }
+
+    void activate() {
+        if (active) {
+            return;
+        }
+
+        // Path A: legacy broadcast receiver (kept as OEM fallback).
+        try {
+            if (audioManager != null) {
+                audioManager.registerMediaButtonEventReceiver(receiverComponent);
+                Log.i(TAG, "legacy media button receiver registered");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "registerMediaButtonEventReceiver failed", t);
+        }
+
+        // Path B (the one that actually works on realme/Android 8+): a clean
+        // MediaSession with FLAG_HANDLES_MEDIA_BUTTONS. No metadata, no audio
+        // focus, STATE_NONE -> nothing shows in the media center.
+        try {
+            MediaSession session = new MediaSession(app, "息屏翻页");
+            session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS);
+
+            // Some OEM ROMs deliver to the session's PendingIntent rather than
+            // the callback, so wire both to the same manifest receiver.
+            Intent buttonIntent = new Intent(Intent.ACTION_MEDIA_BUTTON);
+            buttonIntent.setComponent(receiverComponent);
+            PendingIntent buttonPi = PendingIntent.getBroadcast(
+                    app, 0, buttonIntent,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            session.setMediaButtonReceiver(buttonPi);
+
+            session.setCallback(new MediaSession.Callback() {
+                @Override
+                public boolean onMediaButtonEvent(Intent mediaButtonIntent) {
+                    KeyEvent key = MediaKeys.extract(mediaButtonIntent);
+                    if (key == null || key.getAction() != KeyEvent.ACTION_DOWN) {
+                        return false;
+                    }
+                    int direction = MediaKeys.pageDirection(key.getKeyCode());
+                    if (direction == 0) {
+                        return false;
+                    }
+                    Log.d(TAG, "session callback got media key: " + key.getKeyCode());
+                    listener.onPageKey(direction, key.getKeyCode());
+                    return true; // consume so the music app doesn't also skip
+                }
+            });
+
+            // STATE_NONE + no metadata == no "now playing" notification/card.
+            session.setPlaybackState(new PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_NONE, 0, 0f)
+                    .build());
+            session.setActive(true);
+            mediaSession = session;
+            Log.i(TAG, "clean MediaSession active (no metadata, no focus, STATE_NONE)");
+        } catch (Throwable t) {
+            Log.w(TAG, "MediaSession setup failed", t);
+        }
+
+        active = true;
+    }
+
+    void deactivate() {
+        if (!active) {
+            return;
+        }
+        try {
+            if (audioManager != null) {
+                audioManager.unregisterMediaButtonEventReceiver(receiverComponent);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "unregisterMediaButtonEventReceiver failed", t);
+        }
+        if (mediaSession != null) {
+            try {
+                mediaSession.setActive(false);
+                mediaSession.release();
+            } catch (Throwable t) {
+                Log.w(TAG, "MediaSession release failed", t);
+            }
+            mediaSession = null;
+        }
+        active = false;
+    }
+
+    void release() {
+        deactivate();
+    }
+}

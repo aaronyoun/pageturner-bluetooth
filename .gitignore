@@ -1,0 +1,24 @@
+# 本机 Android SDK 路径（含个人路径，切勿提交）
+local.properties
+
+# 编译产物 / 缓存
+build/
+.gradle/
+.cxx/
+*.apk
+*.ap_
+*.dex
+*.class
+
+# 手动构建脚本的临时输出目录（含下载的第三方 jar）
+build-manual-deps/
+
+# IDE / 系统
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*.log
+
+# 本地 adb 连接状态
+*.swp

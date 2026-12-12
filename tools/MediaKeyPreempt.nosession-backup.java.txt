@@ -1,0 +1,76 @@
+package com.example.pageturner;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.media.AudioManager;
+import android.util.Log;
+
+/**
+ * Captures system media keys WITHOUT pretending to be a playing media app.
+ *
+ * Previous implementation created a fake MediaSession with STATE_PLAYING + metadata
+ * + audio focus. That made the system media center show a permanent "now playing"
+ * card ("翻页桥接 / PageTurner"), which is annoying. This version registers the
+ * manifest-declared {@link PageKeyReceiver} as the system media-button receiver
+ * instead: no MediaSession, no playback state, no metadata, no audio focus —
+ * so nothing ever appears in the media center.
+ *
+ * Key events arrive via PageKeyReceiver -> BridgeService.ACTION_MEDIA_KEY.
+ */
+final class MediaKeyPreempt {
+    interface Listener {
+        /** direction: 1 = next, -1 = previous. Kept for API compatibility. */
+        void onPageKey(int direction, int keyCode);
+    }
+
+    private static final String TAG = "MediaKeyPreempt";
+
+    private final AudioManager audioManager;
+    private final ComponentName receiverComponent;
+    @SuppressWarnings("unused")
+    private final Listener listener;
+    private boolean active;
+
+    MediaKeyPreempt(Context context, Listener listener) {
+        this.listener = listener;
+        Context app = context.getApplicationContext();
+        audioManager = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        receiverComponent = new ComponentName(app, PageKeyReceiver.class);
+    }
+
+    void activate() {
+        if (active) {
+            return;
+        }
+        try {
+            if (audioManager != null) {
+                // Public (deprecated but still functional on API 34) API: register
+                // our manifest receiver as the media button receiver. No fake
+                // MediaSession is created, so the media center stays clean.
+                audioManager.registerMediaButtonEventReceiver(receiverComponent);
+                Log.i(TAG, "media button receiver registered (no fake media session)");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "registerMediaButtonEventReceiver failed", t);
+        }
+        active = true;
+    }
+
+    void deactivate() {
+        if (!active) {
+            return;
+        }
+        try {
+            if (audioManager != null) {
+                audioManager.unregisterMediaButtonEventReceiver(receiverComponent);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "unregisterMediaButtonEventReceiver failed", t);
+        }
+        active = false;
+    }
+
+    void release() {
+        deactivate();
+    }
+}

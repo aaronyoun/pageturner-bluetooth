@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">息屏翻页</string>
+    <string name="ble_device_name">PageTurner</string>
+
+    <!-- v2.0 触控翻页：屏幕常亮时长选项。位置 0=不锁屏(0分钟)，其余为分钟数 -->
+    <string-array name="timeout_options">
+        <item>不锁屏（一直常亮）</item>
+        <item>5 分钟</item>
+        <item>10 分钟</item>
+        <item>15 分钟</item>
+        <item>30 分钟</item>
+        <item>60 分钟</item>
+    </string-array>
+    <integer-array name="timeout_minutes">
+        <item>0</item>
+        <item>5</item>
+        <item>10</item>
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+    </integer-array>
+</resources>

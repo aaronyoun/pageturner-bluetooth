@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.pageturner'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.example.pageturner'
+        minSdk 26
+        targetSdk 34
+        versionCode 2
+        versionName '2.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// v2.0 起为零第三方依赖：全部使用 Android 平台原生 API。
+// 早期 BLE HID（lib 模块）与 androidx.annotation / kotlin-stdlib 均已移除，
+// 大幅减小 dex 与安装包体积。手动构建脚本见 tools/build-apk-manual.sh。

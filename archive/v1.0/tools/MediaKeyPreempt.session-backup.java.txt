@@ -1,0 +1,140 @@
+package com.example.pageturner;
+
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.KeyEvent;
+
+/**
+ * Fake media session used to grab Android's media-button focus.
+ *
+ * Why this is needed: since Android 5.0 the system routes KEYCODE_MEDIA_NEXT /
+ * KEYCODE_MEDIA_PREVIOUS to the most recently activated MediaSession. realme's
+ * screen-off gesture ("draw < / > to switch tracks") injects exactly those
+ * media keys. By activating a silent session we make those gestures land in
+ * our app instead of a music player — without playing any audio.
+ *
+ * Three details that matter on OEM ROMs:
+ *  1. FLAG_HANDLES_MEDIA_BUTTONS, otherwise the callback is never invoked;
+ *  2. a PlaybackState of STATE_PLAYING, otherwise some ROMs ignore the session;
+ *  3. a MediaButtonReceiver PendingIntent, as a fallback route for ROMs that
+ *     deliver the key to the manifest receiver rather than the session callback.
+ */
+final class MediaKeyPreempt {
+    interface Listener {
+        /** direction: 1 = next, -1 = previous. */
+        void onPageKey(int direction, int keyCode);
+    }
+
+    private static final String TAG = "MediaKeyPreempt";
+
+    private final MediaSession session;
+    private final AudioManager audioManager;
+    private final AudioFocusRequest focusRequest;
+    private final Listener listener;
+    private boolean active;
+
+    MediaKeyPreempt(Context context, Listener listener) {
+        this.listener = listener;
+        Context app = context.getApplicationContext();
+
+        session = new MediaSession(app, "PageTurnerMediaSession");
+        session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
+                | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        session.setCallback(new MediaSession.Callback() {
+            @Override
+            public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
+                KeyEvent key = MediaKeys.extract(mediaButtonEvent);
+                if (key == null || key.getAction() != KeyEvent.ACTION_DOWN) {
+                    return false;
+                }
+                int direction = MediaKeys.pageDirection(key.getKeyCode());
+                if (direction == 0) {
+                    return false;
+                }
+                Log.d(TAG, "key via MediaSession callback: " + key.getKeyCode());
+                listener.onPageKey(direction, key.getKeyCode());
+                return true;
+            }
+        });
+
+        // Fallback delivery path for OEM firmware that prefers the PendingIntent.
+        Intent receiverIntent = new Intent(app, PageKeyReceiver.class);
+        PendingIntent receiverPi = PendingIntent.getBroadcast(app, 7, receiverIntent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        session.setMediaButtonReceiver(receiverPi);
+
+        // A session with no playback state is treated as inactive by some ROMs.
+        PlaybackState state = new PlaybackState.Builder()
+                .setState(PlaybackState.STATE_PLAYING, 0L, 1.0f, SystemClock.elapsedRealtime())
+                .setActions(PlaybackState.ACTION_PLAY_PAUSE
+                        | PlaybackState.ACTION_SKIP_TO_NEXT
+                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                        | PlaybackState.ACTION_STOP)
+                .build();
+        session.setPlaybackState(state);
+
+        MediaMetadata metadata = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "翻页桥接")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "PageTurner")
+                .build();
+        session.setMetadata(metadata);
+
+        audioManager = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        AudioAttributes attributes = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build();
+        focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(attributes)
+                .setOnAudioFocusChangeListener(focusChange ->
+                        Log.d(TAG, "audio focus change: " + focusChange))
+                .build();
+    }
+
+    void activate() {
+        if (active) {
+            return;
+        }
+        // Audio focus is not required by AOSP but several OEM ROMs use it as a
+        // tie-breaker when several apps own a media session. It is held silently.
+        try {
+            if (audioManager != null) {
+                audioManager.requestAudioFocus(focusRequest);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "requestAudioFocus unavailable, continuing", t);
+        }
+        session.setActive(true);
+        active = true;
+        Log.i(TAG, "fake media session ACTIVE - screen-off media keys captured");
+    }
+
+    void deactivate() {
+        if (!active) {
+            return;
+        }
+        session.setActive(false);
+        try {
+            if (audioManager != null) {
+                audioManager.abandonAudioFocusRequest(focusRequest);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "abandonAudioFocusRequest failed", t);
+        }
+        active = false;
+    }
+
+    void release() {
+        deactivate();
+        session.release();
+    }
+}

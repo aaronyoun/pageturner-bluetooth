@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.Light.DarkActionBar">
+        <item name="android:colorPrimary">#33CC66</item>
+        <item name="android:colorPrimaryDark">#1A1A1A</item>
+        <item name="android:colorAccent">#33CC66</item>
+    </style>
+
+    <!-- v2.0 全屏触控翻页：纯黑背景，无 ActionBar/状态栏，OLED 省电且无白屏闪烁 -->
+    <style name="TouchFullscreen" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>

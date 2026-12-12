@@ -1,0 +1,15 @@
+<div class="container" ontouchstart="onTouchStart" ontouchend="onTouchEnd" onswipe="onSwipe">
+    <text class="status">{{status}}</text>
+
+    <div class="row">
+        <div class="key" onclick="onPrev">
+            <text class="key-text">上一页</text>
+        </div>
+        <div class="key" onclick="onNext">
+            <text class="key-text">下一页</text>
+        </div>
+    </div>
+
+    <text class="hint">左右滑动翻页</text>
+    <text class="counter">{{sentText}}</text>
+</div>

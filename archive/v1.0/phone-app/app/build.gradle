@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.pageturner'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.example.pageturner'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+configurations {
+    manualDeps
+}
+
+dependencies {
+    // 只保留编译期注解依赖；运行时全部使用平台原生 API（无 appcompat/core）
+    manualDeps 'androidx.annotation:annotation:1.6.0'
+
+    implementation project(':lib')
+    implementation 'androidx.annotation:annotation:1.6.0'
+}
+
+// 导出运行时 classpath（供手动构建脚本使用，见 tools/build-apk-manual.sh）
+tasks.register('exportRuntimeClasspath') {
+    doLast {
+        def cfg = configurations.getByName('manualDeps')
+        def outFile = file("$rootDir/../build-manual-deps")
+        outFile.mkdirs()
+        cfg.files.each { f ->
+            if (f.isFile()) {
+                copy {
+                    from f
+                    into outFile
+                    rename { String name -> name }
+                }
+            }
+        }
+        println "exported entries: " + cfg.files.size() + " -> " + outFile
+    }
+}
